@@ -34,8 +34,8 @@ export default function Login() {
   };
 
   const handleGoogleLogin = () => {
-    window.location.href = '/auth/google';
-  };
+  window.location.href = 'https://repairhub-api-1zjp.onrender.com/auth/google';
+};
 
   return (
     <div className="min-h-screen w-full grid grid-cols-1 md:grid-cols-2 bg-white">

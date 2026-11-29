@@ -13,6 +13,9 @@ import {
   Stethoscope,
   X,
   Upload,
+  Pencil,
+  Check,
+  Image as ImageIcon,
 } from 'lucide-react';
 import api from '../../services/api';
 
@@ -64,6 +67,97 @@ const ESTADOS_ORDEN = {
   },
 };
 
+function EvidenciaThumb({
+  evidencia,
+  establecimientoId,
+  ordenId,
+  onAmpliar,
+  onEliminar,
+  disabled,
+}) {
+  const [src, setSrc] = useState(
+    evidencia.url || evidencia.url_publica || evidencia.archivo_url || null
+  );
+  const [falloCarga, setFalloCarga] = useState(false);
+
+  useEffect(() => {
+    if (src || !establecimientoId || !ordenId || !evidencia.id) return;
+    let activo = true;
+
+    api
+      .get(
+        `/api/establecimientos/${establecimientoId}/ordenes/${ordenId}/evidencias/${evidencia.id}/archivo`,
+        { responseType: 'blob' }
+      )
+      .then(({ data }) => {
+        if (!activo) return;
+        const reader = new FileReader();
+        reader.onloadend = () => {
+          if (activo && reader.result) setSrc(reader.result);
+        };
+        reader.readAsDataURL(data);
+      })
+      .catch(() => {
+        if (activo) setFalloCarga(true);
+      });
+
+    return () => {
+      activo = false;
+    };
+  }, [src, establecimientoId, ordenId, evidencia.id]);
+
+  const titulo =
+    evidencia.descripcion ||
+    evidencia.nombre_original ||
+    `Evidencia #${evidencia.id}`;
+
+  return (
+    <div className="relative group rounded-xl border border-slate-200 hover:border-brand-400 overflow-hidden bg-slate-50 flex flex-col">
+      <button
+        type="button"
+        title="Eliminar evidencia"
+        disabled={disabled}
+        onClick={(e) => {
+          e.stopPropagation();
+          onEliminar(evidencia.id);
+        }}
+        className="absolute top-1.5 right-1.5 z-10 w-6 h-6 rounded-full bg-slate-900/75 hover:bg-red-600 text-white flex items-center justify-center shadow-sm transition cursor-pointer disabled:opacity-40"
+      >
+        <X className="h-3.5 w-3.5" />
+      </button>
+
+      {src && !falloCarga ? (
+        <button
+          type="button"
+          onClick={() => onAmpliar({ src, descripcion: titulo })}
+          className="block w-full text-left cursor-zoom-in"
+        >
+          <img
+            src={src}
+            alt={titulo}
+            onError={() => setFalloCarga(true)}
+            className="w-full h-28 object-cover group-hover:opacity-95 transition"
+          />
+        </button>
+      ) : (
+        <div className="h-28 flex flex-col items-center justify-center p-2 text-center bg-slate-100 text-[11px] text-slate-400">
+          <ImageIcon className="h-5 w-5 mb-1" />
+          <span>Sin vista previa</span>
+        </div>
+      )}
+
+      <div className="p-2 text-xs">
+        <p className="font-semibold text-slate-800 truncate">
+          {evidencia.nombre_original || `Evidencia #${evidencia.id}`}
+        </p>
+        <p className="text-[11px] text-slate-500 truncate">
+          {evidencia.descripcion || (evidencia.visible_cliente ? 'Pública' : 'Interna')}
+        </p>
+      </div>
+    </div>
+  );
+}
+
 export default function Ordenes({ ordenesDemo = [], negocioActivo: negocioProp }) {
   const location = useLocation();
   const outlet = useOutletContext() || {};
@@ -93,11 +187,12 @@ export default function Ordenes({ ordenesDemo = [], negocioActivo: negocioProp }
   });
   const [creandoOrden, setCreandoOrden] = useState(false);
 
-  // Modal Gestión Detallada de una Orden (Estado, Diagnóstico, Notas y Evidencias)
+  // Modal Gestión Detallada de una Orden
   const [ordenActiva, setOrdenActiva] = useState(null);
   const [detalleOrden, setDetalleOrden] = useState(null);
   const [evidencias, setEvidencias] = useState([]);
   const [cargandoDetalle, setCargandoDetalle] = useState(false);
+  const [imagenAmpliada, setImagenAmpliada] = useState(null);
 
   // Subformularios dentro del detalle
   const [nuevoEstado, setNuevoEstado] = useState('');
@@ -106,6 +201,9 @@ export default function Ordenes({ ordenesDemo = [], negocioActivo: negocioProp }
 
   const [diagForm, setDiagForm] = useState({ descripcion: '', reparacion_sugerida: '' });
   const [notaForm, setNotaForm] = useState({ descripcion: '', visible_cliente: true });
+  const [editandoNotaId, setEditandoNotaId] = useState(null);
+  const [editNotaForm, setEditNotaForm] = useState({ descripcion: '', visible_cliente: true });
+
   const [archivoEvidencia, setArchivoEvidencia] = useState(null);
   const [descEvidencia, setDescEvidencia] = useState('');
   const [visibleEvidencia, setVisibleEvidencia] = useState(true);
@@ -129,7 +227,6 @@ export default function Ordenes({ ordenesDemo = [], negocioActivo: negocioProp }
       setClientes(Array.isArray(resCli.data) ? resCli.data : []);
       setEquipos(Array.isArray(resEq.data) ? resEq.data : []);
 
-      // Técnicos (solo si es administrador)
       api
         .get(`/api/establecimientos/${negocioActivo.id}/tecnicos`)
         .then(({ data }) => setTecnicos(Array.isArray(data) ? data.filter((t) => t.activo) : []))
@@ -145,7 +242,6 @@ export default function Ordenes({ ordenesDemo = [], negocioActivo: negocioProp }
     cargarTodo();
   }, [negocioActivo?.id]);
 
-  // Si venimos desde "Crear orden" en la bandeja de Citas
   useEffect(() => {
     const desdeCita = location.state?.desdeCita;
     if (desdeCita) {
@@ -213,6 +309,7 @@ export default function Ordenes({ ordenesDemo = [], negocioActivo: negocioProp }
     setEvidencias([]);
     setNuevoEstado('');
     setDescEstado('');
+    setEditandoNotaId(null);
     setMensaje({ tipo: '', texto: '' });
 
     if (!negocioActivo?.id) {
@@ -293,6 +390,28 @@ export default function Ordenes({ ordenesDemo = [], negocioActivo: negocioProp }
     }
   };
 
+  const handleEliminarDiagnostico = async (diagId) => {
+    if (!negocioActivo?.id || !ordenActiva) return;
+    if (!window.confirm('¿Eliminar este diagnóstico técnico?')) return;
+    setProcesandoAccion(true);
+    setMensaje({ tipo: '', texto: '' });
+
+    try {
+      await api.delete(
+        `/api/establecimientos/${negocioActivo.id}/ordenes/${ordenActiva.id}/diagnosticos/${diagId}`
+      );
+      setMensaje({ tipo: 'ok', texto: 'Diagnóstico eliminado.' });
+      await abrirDetalleOrden(ordenActiva);
+    } catch (err) {
+      setMensaje({
+        tipo: 'error',
+        texto: err.response?.data?.message || 'El servidor no permite eliminar este diagnóstico.',
+      });
+    } finally {
+      setProcesandoAccion(false);
+    }
+  };
+
   const handleGuardarNota = async (e) => {
     e.preventDefault();
     if (!negocioActivo?.id || !ordenActiva || !notaForm.descripcion.trim()) return;
@@ -311,6 +430,85 @@ export default function Ordenes({ ordenesDemo = [], negocioActivo: negocioProp }
       setMensaje({
         tipo: 'error',
         texto: err.response?.data?.message || 'No se pudo agregar la nota.',
+      });
+    } finally {
+      setProcesandoAccion(false);
+    }
+  };
+
+  const iniciarEdicionNota = (seg) => {
+    setEditandoNotaId(seg.id);
+    setEditNotaForm({
+      descripcion: seg.descripcion || '',
+      visible_cliente: seg.visible_cliente !== false,
+    });
+  };
+
+  const handleActualizarNota = async (segId) => {
+    if (!negocioActivo?.id || !ordenActiva || !editNotaForm.descripcion.trim()) return;
+    setProcesandoAccion(true);
+    setMensaje({ tipo: '', texto: '' });
+
+    const payload = {
+      descripcion: editNotaForm.descripcion.trim(),
+      visible_cliente: editNotaForm.visible_cliente,
+    };
+
+    try {
+      try {
+        await api.put(
+          `/api/establecimientos/${negocioActivo.id}/ordenes/${ordenActiva.id}/notas/${segId}`,
+          payload
+        );
+      } catch (errPut) {
+        if (errPut.response?.status === 404 || errPut.response?.status === 405) {
+          await api.put(
+            `/api/establecimientos/${negocioActivo.id}/ordenes/${ordenActiva.id}/seguimientos/${segId}`,
+            payload
+          );
+        } else {
+          throw errPut;
+        }
+      }
+      setEditandoNotaId(null);
+      setMensaje({ tipo: 'ok', texto: 'Nota actualizada correctamente.' });
+      await abrirDetalleOrden(ordenActiva);
+    } catch (err) {
+      setMensaje({
+        tipo: 'error',
+        texto: err.response?.data?.message || 'No se pudo editar la nota en el servidor.',
+      });
+    } finally {
+      setProcesandoAccion(false);
+    }
+  };
+
+  const handleEliminarNota = async (segId) => {
+    if (!negocioActivo?.id || !ordenActiva) return;
+    if (!window.confirm('¿Eliminar este comentario del historial?')) return;
+    setProcesandoAccion(true);
+    setMensaje({ tipo: '', texto: '' });
+
+    try {
+      try {
+        await api.delete(
+          `/api/establecimientos/${negocioActivo.id}/ordenes/${ordenActiva.id}/notas/${segId}`
+        );
+      } catch (errDel) {
+        if (errDel.response?.status === 404 || errDel.response?.status === 405) {
+          await api.delete(
+            `/api/establecimientos/${negocioActivo.id}/ordenes/${ordenActiva.id}/seguimientos/${segId}`
+          );
+        } else {
+          throw errDel;
+        }
+      }
+      setMensaje({ tipo: 'ok', texto: 'Comentario eliminado.' });
+      await abrirDetalleOrden(ordenActiva);
+    } catch (err) {
+      setMensaje({
+        tipo: 'error',
+        texto: err.response?.data?.message || 'No se pudo eliminar el comentario en el servidor.',
       });
     } finally {
       setProcesandoAccion(false);
@@ -338,12 +536,34 @@ export default function Ordenes({ ordenesDemo = [], negocioActivo: negocioProp }
       );
       setArchivoEvidencia(null);
       setDescEvidencia('');
-      setMensaje({ tipo: 'ok', texto: 'Evidencia fotográfica subida a Supabase.' });
+      setMensaje({ tipo: 'ok', texto: 'Evidencia fotográfica subida correctamente.' });
       await abrirDetalleOrden(ordenActiva);
     } catch (err) {
       setMensaje({
         tipo: 'error',
         texto: err.response?.data?.message || 'No se pudo subir la imagen (máx 5MB, JPG/PNG/WEBP).',
+      });
+    } finally {
+      setProcesandoAccion(false);
+    }
+  };
+
+  const handleEliminarEvidencia = async (evidenciaId) => {
+    if (!negocioActivo?.id || !ordenActiva) return;
+    if (!window.confirm('¿Eliminar esta evidencia fotográfica?')) return;
+    setProcesandoAccion(true);
+    setMensaje({ tipo: '', texto: '' });
+
+    try {
+      await api.delete(
+        `/api/establecimientos/${negocioActivo.id}/ordenes/${ordenActiva.id}/evidencias/${evidenciaId}`
+      );
+      setEvidencias((prev) => prev.filter((ev) => ev.id !== evidenciaId));
+      setMensaje({ tipo: 'ok', texto: 'Evidencia fotográfica eliminada.' });
+    } catch (err) {
+      setMensaje({
+        tipo: 'error',
+        texto: err.response?.data?.message || 'No se pudo eliminar la evidencia fotográfica.',
       });
     } finally {
       setProcesandoAccion(false);
@@ -851,20 +1071,34 @@ export default function Ordenes({ ordenesDemo = [], negocioActivo: negocioProp }
                     {detalleOrden?.diagnosticos?.length > 0 && (
                       <div className="pt-2 space-y-1.5 border-t border-slate-100">
                         {detalleOrden.diagnosticos.map((d) => (
-                          <div key={d.id} className="text-xs bg-slate-50 p-2.5 rounded-lg">
-                            <p className="text-slate-800 font-medium">{d.descripcion}</p>
-                            {d.reparacion_sugerida && (
-                              <p className="text-slate-500 mt-0.5">
-                                Sugerencia: {d.reparacion_sugerida}
-                              </p>
-                            )}
+                          <div
+                            key={d.id}
+                            className="text-xs bg-slate-50 p-2.5 rounded-lg flex items-start justify-between gap-2"
+                          >
+                            <div>
+                              <p className="text-slate-800 font-medium">{d.descripcion}</p>
+                              {d.reparacion_sugerida && (
+                                <p className="text-slate-500 mt-0.5">
+                                  Sugerencia: {d.reparacion_sugerida}
+                                </p>
+                              )}
+                            </div>
+                            <button
+                              type="button"
+                              title="Eliminar diagnóstico"
+                              disabled={procesandoAccion}
+                              onClick={() => handleEliminarDiagnostico(d.id)}
+                              className="p-1 rounded-md text-slate-400 hover:text-red-600 hover:bg-red-50 transition cursor-pointer shrink-0"
+                            >
+                              <X className="h-3.5 w-3.5" />
+                            </button>
                           </div>
                         ))}
                       </div>
                     )}
                   </form>
 
-                  {/* 3. Subir Evidencia Fotográfica a Supabase */}
+                  {/* 3. Subir Evidencia Fotográfica */}
                   <form
                     onSubmit={handleSubirEvidencia}
                     className="p-4 rounded-xl bg-white border border-slate-200 space-y-3"
@@ -914,22 +1148,17 @@ export default function Ordenes({ ordenesDemo = [], negocioActivo: negocioProp }
                     </div>
 
                     {evidencias.length > 0 && (
-                      <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 pt-2 border-t border-slate-100">
+                      <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 pt-2 border-t border-slate-100">
                         {evidencias.map((ev) => (
-                          <a
+                          <EvidenciaThumb
                             key={ev.id}
-                            href={`/api/establecimientos/${negocioActivo.id}/ordenes/${ordenActiva.id}/evidencias/${ev.id}/archivo`}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="p-2.5 rounded-xl border border-slate-200 hover:border-brand-400 text-xs flex flex-col justify-between gap-1 bg-slate-50"
-                          >
-                            <span className="font-semibold text-slate-800 truncate">
-                              {ev.nombre_original || `Evidencia #${ev.id}`}
-                            </span>
-                            <span className="text-[11px] text-slate-500">
-                              {ev.descripcion || (ev.visible_cliente ? 'Pública' : 'Interna')}
-                            </span>
-                          </a>
+                            evidencia={ev}
+                            establecimientoId={negocioActivo.id}
+                            ordenId={ordenActiva.id}
+                            onAmpliar={setImagenAmpliada}
+                            onEliminar={handleEliminarEvidencia}
+                            disabled={procesandoAccion}
+                          />
                         ))}
                       </div>
                     )}
@@ -973,14 +1202,88 @@ export default function Ordenes({ ordenesDemo = [], negocioActivo: negocioProp }
                     {detalleOrden?.seguimientos?.length > 0 && (
                       <div className="divide-y divide-slate-100 pt-2">
                         {detalleOrden.seguimientos.map((seg) => (
-                          <div key={seg.id} className="py-2 flex items-start justify-between gap-2 text-xs">
-                            <div>
-                              <span className="font-semibold text-slate-800">{seg.descripcion}</span>
-                              <p className="text-[11px] text-slate-400">
-                                Estado: {ESTADOS_ORDEN[seg.estado]?.label || seg.estado} ·{' '}
-                                {seg.visible_cliente ? 'Visible al cliente' : 'Nota interna'}
-                              </p>
-                            </div>
+                          <div key={seg.id} className="py-2.5 text-xs">
+                            {editandoNotaId === seg.id ? (
+                              <div className="space-y-2 bg-slate-50 p-2.5 rounded-xl border border-slate-200">
+                                <input
+                                  type="text"
+                                  value={editNotaForm.descripcion}
+                                  onChange={(e) =>
+                                    setEditNotaForm({
+                                      ...editNotaForm,
+                                      descripcion: e.target.value,
+                                    })
+                                  }
+                                  className="w-full px-3 py-1.5 bg-white border border-slate-300 rounded-lg text-xs text-slate-900 focus:outline-none focus:border-brand-600"
+                                />
+                                <div className="flex items-center justify-between">
+                                  <label className="inline-flex items-center gap-1.5 text-xs text-slate-600 cursor-pointer">
+                                    <input
+                                      type="checkbox"
+                                      checked={editNotaForm.visible_cliente}
+                                      onChange={(e) =>
+                                        setEditNotaForm({
+                                          ...editNotaForm,
+                                          visible_cliente: e.target.checked,
+                                        })
+                                      }
+                                    />
+                                    <span>Visible al cliente</span>
+                                  </label>
+                                  <div className="flex items-center gap-1.5">
+                                    <button
+                                      type="button"
+                                      onClick={() => setEditandoNotaId(null)}
+                                      className="px-2.5 py-1 rounded-lg text-slate-600 hover:bg-slate-200 cursor-pointer"
+                                    >
+                                      Cancelar
+                                    </button>
+                                    <button
+                                      type="button"
+                                      disabled={procesandoAccion}
+                                      onClick={() => handleActualizarNota(seg.id)}
+                                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-brand-600 text-white font-semibold hover:bg-brand-700 cursor-pointer disabled:opacity-50"
+                                    >
+                                      <Check className="h-3 w-3" />
+                                      <span>Guardar</span>
+                                    </button>
+                                  </div>
+                                </div>
+                              </div>
+                            ) : (
+                              <div className="flex items-start justify-between gap-2">
+                                <div>
+                                  <span className="font-semibold text-slate-800">
+                                    {seg.descripcion}
+                                  </span>
+                                  <p className="text-[11px] text-slate-400">
+                                    Estado: {ESTADOS_ORDEN[seg.estado]?.label || seg.estado} ·{' '}
+                                    {seg.visible_cliente ? 'Visible al cliente' : 'Nota interna'}
+                                  </p>
+                                </div>
+
+                                <div className="flex items-center gap-1 shrink-0">
+                                  <button
+                                    type="button"
+                                    title="Editar comentario"
+                                    disabled={procesandoAccion}
+                                    onClick={() => iniciarEdicionNota(seg)}
+                                    className="p-1 rounded-md text-slate-400 hover:text-brand-600 hover:bg-brand-50 transition cursor-pointer"
+                                  >
+                                    <Pencil className="h-3.5 w-3.5" />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    title="Eliminar comentario"
+                                    disabled={procesandoAccion}
+                                    onClick={() => handleEliminarNota(seg.id)}
+                                    className="p-1 rounded-md text-slate-400 hover:text-red-600 hover:bg-red-50 transition cursor-pointer"
+                                  >
+                                    <X className="h-3.5 w-3.5" />
+                                  </button>
+                                </div>
+                              </div>
+                            )}
                           </div>
                         ))}
                       </div>
@@ -988,6 +1291,35 @@ export default function Ordenes({ ordenesDemo = [], negocioActivo: negocioProp }
                   </div>
                 </>
               )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Visor modal de evidencia ampliada */}
+      {imagenAmpliada && (
+        <div
+          onClick={() => setImagenAmpliada(null)}
+          className="fixed inset-0 z-[60] bg-slate-900/80 backdrop-blur-xs flex items-center justify-center p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="max-w-3xl w-full bg-white rounded-2xl overflow-hidden shadow-2xl"
+          >
+            <img
+              src={imagenAmpliada.src}
+              alt={imagenAmpliada.descripcion}
+              className="w-full max-h-[75vh] object-contain bg-slate-950"
+            />
+            <div className="p-4 flex items-center justify-between gap-4">
+              <p className="text-sm text-slate-700 font-medium">{imagenAmpliada.descripcion}</p>
+              <button
+                type="button"
+                onClick={() => setImagenAmpliada(null)}
+                className="px-4 py-1.5 rounded-xl bg-slate-900 text-white text-xs font-semibold hover:bg-slate-800 transition cursor-pointer"
+              >
+                Cerrar
+              </button>
             </div>
           </div>
         </div>

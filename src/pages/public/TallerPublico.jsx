@@ -59,6 +59,46 @@ const formatearDuracion = (min) => {
   return `${hrs} ${Number(hrs) === 1 ? 'hr' : 'hrs'}`;
 };
 
+const MAPA_DIAS_JS = [
+  { key: 'domingo', label: 'Domingo' },     // 0
+  { key: 'lunes', label: 'Lunes' },         // 1
+  { key: 'martes', label: 'Martes' },       // 2
+  { key: 'miercoles', label: 'Miércoles' }, // 3
+  { key: 'jueves', label: 'Jueves' },       // 4
+  { key: 'viernes', label: 'Viernes' },     // 5
+  { key: 'sabado', label: 'Sábado' },       // 6
+];
+
+function validarDisponibilidadCita(fechaHoraStr, horarioAtencion) {
+  if (!fechaHoraStr || !horarioAtencion || typeof horarioAtencion !== 'object') {
+    return null;
+  }
+
+  const fechaObj = new Date(fechaHoraStr);
+  if (Number.isNaN(fechaObj.getTime())) return null;
+
+  const diaInfo = MAPA_DIAS_JS[fechaObj.getDay()];
+  const configDia = horarioAtencion[diaInfo.key];
+
+  // 1. Validar si el día está cerrado
+  if (!configDia || !configDia.abierto) {
+    return `El establecimiento permanece cerrado los días ${diaInfo.label}. Por favor selecciona otro día.`;
+  }
+
+  // 2. Validar que la hora elegida esté dentro del horario del taller
+  const horaSeleccionada = fechaHoraStr.split('T')[1]?.slice(0, 5); // "HH:mm"
+  const apertura = configDia.apertura || configDia.inicio || configDia.abre;
+  const cierre = configDia.cierre || configDia.fin || configDia.cierra;
+
+  if (horaSeleccionada && apertura && cierre) {
+    if (horaSeleccionada < apertura || horaSeleccionada > cierre) {
+      return `El horario de atención el ${diaInfo.label} es de ${apertura} a ${cierre}. Ajusta la hora de tu cita.`;
+    }
+  }
+
+  return null;
+}
+
 export default function TallerPublico({ onNuevaCitaDemo }) {
   const { slug } = useParams();
   const { user } = useAuth();
@@ -76,6 +116,12 @@ export default function TallerPublico({ onNuevaCitaDemo }) {
     fecha_programada: '',
     descripcion_problema: '',
   });
+
+  // Validación reactiva de día cerrado y horario de atención
+  const avisoHorario = validarDisponibilidadCita(
+    form.fecha_programada,
+    taller?.horario_atencion
+  );
 
   useEffect(() => {
     setLoading(true);
@@ -102,6 +148,15 @@ export default function TallerPublico({ onNuevaCitaDemo }) {
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError('');
+
+    const errorDisponibilidad = validarDisponibilidadCita(
+      form.fecha_programada,
+      taller?.horario_atencion
+    );
+    if (errorDisponibilidad) {
+      setError(errorDisponibilidad);
+      return;
+    }
 
     if (!form.telefono.trim() && !form.correo.trim()) {
       setError('Ingresa al menos un teléfono o correo electrónico de contacto.');
@@ -428,8 +483,18 @@ export default function TallerPublico({ onNuevaCitaDemo }) {
                     required
                     value={form.fecha_programada}
                     onChange={handleChange}
-                    className="w-full px-3.5 py-2 bg-white border border-slate-300 rounded-xl text-sm text-slate-900 focus:outline-none focus:border-brand-600"
+                    className={`w-full px-3.5 py-2 bg-white border rounded-xl text-sm text-slate-900 focus:outline-none ${
+                      avisoHorario
+                        ? 'border-red-400 focus:border-red-500'
+                        : 'border-slate-300 focus:border-brand-600'
+                    }`}
                   />
+                  {avisoHorario && (
+                    <div className="mt-2 p-2.5 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs flex items-start gap-2">
+                      <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
+                      <span>{avisoHorario}</span>
+                    </div>
+                  )}
                 </div>
 
                 <div>
@@ -449,8 +514,8 @@ export default function TallerPublico({ onNuevaCitaDemo }) {
 
                 <button
                   type="submit"
-                  disabled={enviando}
-                  className="w-full py-2.5 px-4 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-sm font-semibold shadow-sm transition cursor-pointer disabled:opacity-60"
+                  disabled={enviando || Boolean(avisoHorario)}
+                  className="w-full py-2.5 px-4 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-sm font-semibold shadow-sm transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   {enviando ? 'Enviando solicitud...' : 'Solicitar cita'}
                 </button>

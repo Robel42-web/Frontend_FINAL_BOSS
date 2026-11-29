@@ -11,12 +11,91 @@ import {
 } from 'lucide-react';
 import api from '../../services/api';
 
+function EvidenciaImagen({ evidencia, baseEvidenciasUrl, onAmpliar }) {
+  const [src, setSrc] = useState(
+    evidencia.url || evidencia.url_publica || evidencia.archivo_url || null
+  );
+  const [falloCarga, setFalloCarga] = useState(false);
+
+  useEffect(() => {
+    if (src || !baseEvidenciasUrl || !evidencia.id) return;
+    let activo = true;
+
+    api
+      .get(`${baseEvidenciasUrl}/${evidencia.id}/archivo`, {
+        responseType: 'blob',
+      })
+      .then(({ data }) => {
+        if (!activo) return;
+        const reader = new FileReader();
+        reader.onloadend = () => {
+          if (activo && reader.result) {
+            setSrc(reader.result);
+          }
+        };
+        reader.readAsDataURL(data);
+      })
+      .catch(() => {
+        if (activo) setFalloCarga(true);
+      });
+
+    return () => {
+      activo = false;
+    };
+  }, [src, baseEvidenciasUrl, evidencia.id]);
+
+  return (
+    <div className="rounded-xl border border-slate-200 overflow-hidden bg-slate-50 flex flex-col">
+      {src && !falloCarga ? (
+        <button
+          type="button"
+          onClick={() =>
+            onAmpliar({
+              src,
+              descripcion:
+                evidencia.descripcion ||
+                evidencia.nombre_archivo ||
+                'Evidencia adjunta por el taller',
+            })
+          }
+          className="block w-full text-left cursor-zoom-in group"
+        >
+          <img
+            src={src}
+            alt={evidencia.descripcion || 'Evidencia de reparación'}
+            onError={() => setFalloCarga(true)}
+            className="w-full h-48 object-cover group-hover:opacity-95 transition"
+          />
+        </button>
+      ) : (
+        <div className="h-36 flex flex-col items-center justify-center p-4 text-center bg-slate-100 text-xs text-slate-500 gap-1">
+          <ImageIcon className="h-6 w-6 text-slate-400" />
+          <span className="font-medium text-slate-700">
+            {evidencia.nombre_archivo || 'Evidencia registrada'}
+          </span>
+          <span className="text-[11px] text-slate-400">
+            Vista previa no disponible en el servidor
+          </span>
+        </div>
+      )}
+      <div className="p-3 text-xs text-slate-600">
+        {evidencia.descripcion ||
+          evidencia.nombre_archivo ||
+          'Evidencia adjunta por el taller'}
+      </div>
+    </div>
+  );
+}
+
 export default function SeguimientoOrden() {
   const params = useParams();
   const folio = Object.values(params)[0] || '';
   const [orden, setOrden] = useState(null);
+  const [evidencias, setEvidencias] = useState([]);
+  const [baseEvidenciasUrl, setBaseEvidenciasUrl] = useState('');
   const [cargando, setCargando] = useState(true);
   const [requiereLogin, setRequiereLogin] = useState(false);
+  const [imagenAmpliada, setImagenAmpliada] = useState(null);
 
   useEffect(() => {
     if (!folio) {
@@ -34,15 +113,28 @@ export default function SeguimientoOrden() {
         const { data: listaPortal } = await api.get('/api/portal/ordenes');
         const encontrada = Array.isArray(listaPortal)
           ? listaPortal.find(
-              (o) => o.folio?.toLowerCase() === folio?.toLowerCase()
-            )
+            (o) => o.folio?.toLowerCase() === folio?.toLowerCase()
+          )
           : null;
 
         if (encontrada) {
           const { data: detalle } = await api.get(
             `/api/portal/ordenes/${encontrada.id}`
           );
-          if (activo) setOrden(detalle);
+          if (!activo) return;
+          setOrden(detalle);
+
+          const urlEv = `/api/portal/ordenes/${encontrada.id}/evidencias`;
+          setBaseEvidenciasUrl(urlEv);
+          try {
+            const { data: evs } = await api.get(urlEv);
+            if (activo && Array.isArray(evs)) setEvidencias(evs);
+          } catch {
+            if (activo && Array.isArray(detalle.evidencias)) {
+              setEvidencias(detalle.evidencias);
+            }
+          }
+          setCargando(false);
           return;
         }
       } catch (err) {
@@ -61,15 +153,28 @@ export default function SeguimientoOrden() {
             );
             const match = Array.isArray(ordenesTaller)
               ? ordenesTaller.find(
-                  (o) => o.folio?.toLowerCase() === folio?.toLowerCase()
-                )
+                (o) => o.folio?.toLowerCase() === folio?.toLowerCase()
+              )
               : null;
 
             if (match) {
               const { data: detalleTaller } = await api.get(
                 `/api/establecimientos/${taller.id}/ordenes/${match.id}`
               );
-              if (activo) setOrden(detalleTaller);
+              if (!activo) return;
+              setOrden(detalleTaller);
+
+              const urlEv = `/api/establecimientos/${taller.id}/ordenes/${match.id}/evidencias`;
+              setBaseEvidenciasUrl(urlEv);
+              try {
+                const { data: evs } = await api.get(urlEv);
+                if (activo && Array.isArray(evs)) setEvidencias(evs);
+              } catch {
+                if (activo && Array.isArray(detalleTaller.evidencias)) {
+                  setEvidencias(detalleTaller.evidencias);
+                }
+              }
+              setCargando(false);
               return;
             }
           }
@@ -86,6 +191,14 @@ export default function SeguimientoOrden() {
       activo = false;
     };
   }, [folio]);
+
+  const seguimientosVisibles = (orden?.seguimientos || []).filter(
+    (s) => s.visible_cliente !== false
+  );
+
+  const evidenciasVisibles = evidencias.filter(
+    (ev) => ev.visible_cliente !== false
+  );
 
   return (
     <div className="min-h-screen bg-slate-50">
@@ -163,12 +276,16 @@ export default function SeguimientoOrden() {
                   {orden.problema_reportado}
                 </p>
               </div>
-              {orden.fecha_estimada_entrega && (
+              {orden.fecha_estimada && (
                 <div className="text-right text-xs text-slate-500">
                   <span className="block font-semibold text-slate-700">
                     Entrega estimada
                   </span>
-                  {orden.fecha_estimada_entrega}
+                  {new Date(orden.fecha_estimada).toLocaleDateString('es-MX', {
+                    day: '2-digit',
+                    month: 'short',
+                    year: 'numeric',
+                  })}
                 </div>
               )}
             </div>
@@ -197,48 +314,55 @@ export default function SeguimientoOrden() {
             )}
 
             {/* Evidencias fotográficas */}
-            {orden.evidencias?.length > 0 && (
+            {evidenciasVisibles.length > 0 && (
               <div className="bg-white rounded-2xl border border-slate-200 p-6 space-y-3">
                 <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
                   <ImageIcon className="h-4 w-4 text-brand-600" />
                   Evidencias fotográficas
                 </h3>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  {orden.evidencias.map((ev) => (
-                    <div
+                  {evidenciasVisibles.map((ev) => (
+                    <EvidenciaImagen
                       key={ev.id}
-                      className="rounded-xl border border-slate-200 overflow-hidden bg-slate-50"
-                    >
-                      {ev.url && (
-                        <img
-                          src={ev.url}
-                          alt={ev.descripcion || 'Evidencia de reparación'}
-                          className="w-full h-48 object-cover"
-                        />
-                      )}
-                      <div className="p-3 text-xs text-slate-600">
-                        {ev.descripcion || 'Evidencia adjunta por el taller'}
-                      </div>
-                    </div>
+                      evidencia={ev}
+                      baseEvidenciasUrl={baseEvidenciasUrl}
+                      onAmpliar={setImagenAmpliada}
+                    />
                   ))}
                 </div>
               </div>
             )}
 
-            {/* Historial de avances */}
-            {orden.historial?.length > 0 && (
+            {/* Notas y seguimiento del taller */}
+            {seguimientosVisibles.length > 0 && (
               <div className="bg-white rounded-2xl border border-slate-200 p-6 space-y-3">
                 <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
                   <Clock className="h-4 w-4 text-slate-600" />
-                  Historial de movimientos
+                  Notas y avances del taller
                 </h3>
                 <div className="divide-y divide-slate-100">
-                  {orden.historial.map((h) => (
-                    <div key={h.id} className="py-3 text-xs">
-                      <p className="font-medium text-slate-800">{h.comentario}</p>
-                      <span className="text-slate-400 capitalize">
-                        Estado: {h.estado_nuevo?.replace(/_/g, ' ')}
-                      </span>
+                  {seguimientosVisibles.map((s) => (
+                    <div key={s.id} className="py-3 text-xs space-y-1">
+                      <p className="font-medium text-slate-800">
+                        {s.descripcion}
+                      </p>
+                      <div className="flex flex-wrap items-center gap-3 text-slate-400">
+                        {s.estado && (
+                          <span className="capitalize">
+                            Estado: {s.estado.replace(/_/g, ' ')}
+                          </span>
+                        )}
+                        {s.creado_en && (
+                          <span>
+                            {new Date(s.creado_en).toLocaleString('es-MX', {
+                              day: '2-digit',
+                              month: 'short',
+                              hour: '2-digit',
+                              minute: '2-digit',
+                            })}
+                          </span>
+                        )}
+                      </div>
                     </div>
                   ))}
                 </div>
@@ -247,6 +371,36 @@ export default function SeguimientoOrden() {
           </div>
         )}
       </div>
+
+      {imagenAmpliada && (
+        <div
+          onClick={() => setImagenAmpliada(null)}
+          className="fixed inset-0 z-50 bg-slate-900/80 backdrop-blur-xs flex items-center justify-center p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="max-w-3xl w-full bg-white rounded-2xl overflow-hidden shadow-2xl"
+          >
+            <img
+              src={imagenAmpliada.src}
+              alt={imagenAmpliada.descripcion}
+              className="w-full max-h-[75vh] object-contain bg-slate-950"
+            />
+            <div className="p-4 flex items-center justify-between gap-4">
+              <p className="text-sm text-slate-700 font-medium">
+                {imagenAmpliada.descripcion}
+              </p>
+              <button
+                type="button"
+                onClick={() => setImagenAmpliada(null)}
+                className="px-4 py-1.5 rounded-xl bg-slate-900 text-white text-xs font-semibold hover:bg-slate-800 transition cursor-pointer"
+              >
+                Cerrar
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

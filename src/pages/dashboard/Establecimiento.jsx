@@ -12,6 +12,8 @@ import {
   Trash2,
   UserPlus,
   Clock,
+  AlertTriangle,
+  X,
 } from 'lucide-react';
 import api from '../../services/api';
 
@@ -58,10 +60,16 @@ export default function Establecimiento(props) {
   const onCrearNegocio = props.onCrearNegocio ?? outlet.onCrearNegocio;
   const onActualizarNegocio = props.onActualizarNegocio ?? outlet.onActualizarNegocio;
   const onSeleccionarNegocio = props.onSeleccionarNegocio ?? outlet.onSeleccionarNegocio;
+  const onEliminarNegocio = props.onEliminarNegocio ?? outlet.onEliminarNegocio;
 
   const [modoCrear, setModoCrear] = useState(false);
   const [guardando, setGuardando] = useState(false);
   const [mensaje, setMensaje] = useState({ tipo: '', texto: '' });
+
+  // Estados para dar de baja únicamente el establecimiento activo
+  const [mostrarModalBaja, setMostrarModalBaja] = useState(false);
+  const [confirmacionNombre, setConfirmacionNombre] = useState('');
+  const [eliminandoTaller, setEliminandoTaller] = useState(false);
 
   // Formulario del establecimiento
   const [form, setForm] = useState({
@@ -191,6 +199,52 @@ export default function Establecimiento(props) {
       });
     } finally {
       setGuardando(false);
+    }
+  };
+
+  const handleEliminarEstablecimiento = async () => {
+    if (!negocioActivo?.id) return;
+    if (confirmacionNombre.trim() !== (negocioActivo.nombre || '').trim()) return;
+
+    setEliminandoTaller(true);
+    setMensaje({ tipo: '', texto: '' });
+
+    const idEliminado = negocioActivo.id;
+    const nombreEliminado = negocioActivo.nombre;
+
+    try {
+      await api.delete(`/api/establecimientos/${idEliminado}`);
+      setMostrarModalBaja(false);
+      setConfirmacionNombre('');
+
+      if (typeof onEliminarNegocio === 'function') {
+        onEliminarNegocio(idEliminado);
+        setMensaje({
+          tipo: 'ok',
+          texto: `El establecimiento "${nombreEliminado}" fue dado de baja correctamente.`,
+        });
+      } else {
+        const restantes = negocios.filter((n) => n.id !== idEliminado);
+        if (restantes.length > 0 && typeof onSeleccionarNegocio === 'function') {
+          onSeleccionarNegocio(restantes[0]);
+          setMensaje({
+            tipo: 'ok',
+            texto: `El establecimiento "${nombreEliminado}" fue dado de baja correctamente.`,
+          });
+        } else {
+          window.location.href = '/dashboard';
+        }
+      }
+    } catch (err) {
+      setMostrarModalBaja(false);
+      setMensaje({
+        tipo: 'error',
+        texto:
+          err.response?.data?.message ||
+          'No se pudo dar de baja el establecimiento. Verifica que tengas permisos de gerente.',
+      });
+    } finally {
+      setEliminandoTaller(false);
     }
   };
 
@@ -700,6 +754,99 @@ export default function Establecimiento(props) {
               </div>
             )}
           </section>
+        </div>
+      )}
+
+      {/* Zona de peligro: Dar de baja únicamente el establecimiento activo */}
+      {!modoCrear && negocioActivo?.id && (
+        <section className="p-6 rounded-2xl border border-red-200 bg-red-50/40 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="space-y-1 max-w-2xl">
+            <div className="flex items-center gap-2 text-red-900">
+              <AlertTriangle className="h-4 w-4 text-red-600 shrink-0" />
+              <h2 className="text-base font-bold">Dar de baja este establecimiento</h2>
+            </div>
+            <p className="text-xs text-red-800/90 leading-relaxed">
+              Esta acción eliminará únicamente <strong>{negocioActivo.nombre}</strong> (su página pública, citas, órdenes y servicios). Si administras otros talleres, permanecerán intactos.
+            </p>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => {
+              setConfirmacionNombre('');
+              setMostrarModalBaja(true);
+            }}
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-semibold shadow-sm transition cursor-pointer shrink-0"
+          >
+            <Trash2 className="h-4 w-4" />
+            <span>Dar de baja taller</span>
+          </button>
+        </section>
+      )}
+
+      {/* Modal de doble confirmación para eliminar solo el establecimiento activo */}
+      {mostrarModalBaja && negocioActivo && (
+        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white w-full max-w-md rounded-2xl shadow-2xl border border-slate-200 overflow-hidden">
+            <div className="px-6 py-4 bg-red-600 text-white flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <AlertTriangle className="h-5 w-5" />
+                <h3 className="text-base font-bold !text-white">Confirmar baja de taller</h3>
+              </div>
+              <button
+                type="button"
+                disabled={eliminandoTaller}
+                onClick={() => setMostrarModalBaja(false)}
+                className="p-1 rounded-lg text-white/80 hover:text-white hover:bg-white/10 cursor-pointer"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <div className="p-6 space-y-4">
+              <p className="text-xs text-slate-600 leading-relaxed">
+                Estás a punto de dar de baja únicamente el establecimiento{' '}
+                <strong className="text-slate-900">{negocioActivo.nombre}</strong>. Tus demás establecimientos no sufrirán ningún cambio.
+              </p>
+
+              <div className="space-y-1.5">
+                <label className="block text-xs font-semibold text-slate-700">
+                  Escribe <span className="font-mono text-red-600">{negocioActivo.nombre}</span> para confirmar:
+                </label>
+                <input
+                  type="text"
+                  autoFocus
+                  value={confirmacionNombre}
+                  onChange={(e) => setConfirmacionNombre(e.target.value)}
+                  placeholder={negocioActivo.nombre}
+                  className="w-full px-3.5 py-2 bg-white border border-slate-300 rounded-xl text-sm text-slate-900 focus:outline-none focus:border-red-600"
+                />
+              </div>
+
+              <div className="flex items-center justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  disabled={eliminandoTaller}
+                  onClick={() => setMostrarModalBaja(false)}
+                  className="px-4 py-2 rounded-xl text-xs font-medium text-slate-600 hover:bg-slate-100 transition cursor-pointer"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="button"
+                  disabled={
+                    eliminandoTaller ||
+                    confirmacionNombre.trim() !== (negocioActivo.nombre || '').trim()
+                  }
+                  onClick={handleEliminarEstablecimiento}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-semibold transition cursor-pointer disabled:opacity-40"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                  <span>{eliminandoTaller ? 'Dando de baja...' : 'Eliminar establecimiento'}</span>
+                </button>
+              </div>
+            </div>
+          </div>
         </div>
       )}
     </div>

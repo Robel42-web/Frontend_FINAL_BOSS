@@ -1,9 +1,12 @@
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useOutletContext } from 'react-router-dom';
 import { ClipboardList, Calendar, Users, Clock, ArrowRight } from 'lucide-react';
 import api from '../../services/api';
 
-export default function Resumen({ negocioActivo }) {
+export default function Resumen({ negocioActivo: negocioProp }) {
+  const outlet = useOutletContext() || {};
+  const negocioActivo = negocioProp ?? outlet.negocioActivo ?? null;
+
   const [conteos, setConteos] = useState({
     ordenesActivas: 0,
     citasPorConfirmar: 0,
@@ -29,39 +32,37 @@ export default function Resumen({ negocioActivo }) {
 
       setCargando(true);
       try {
-        const params = { establecimiento_id: negocioActivo.id };
-        const [ordenesRes, citasRes, clientesRes] = await Promise.allSettled([
-          api.get('/api/ordenes', { params }),
-          api.get('/api/citas', { params }),
-          api.get('/api/clientes', { params }),
+        const id = negocioActivo.id;
+        const [resOrd, resCitas, resCli] = await Promise.allSettled([
+          api.get(`/api/establecimientos/${id}/ordenes`),
+          api.get(`/api/establecimientos/${id}/citas`),
+          api.get(`/api/establecimientos/${id}/clientes`),
         ]);
 
-        const extraerLista = (res) => {
-          if (res.status !== 'fulfilled') return [];
-          const data = res.value?.data;
-          if (Array.isArray(data)) return data;
-          if (Array.isArray(data?.data)) return data.data;
-          return [];
-        };
+        const ordenes =
+          resOrd.status === 'fulfilled' && Array.isArray(resOrd.value?.data)
+            ? resOrd.value.data
+            : [];
+        const citas =
+          resCitas.status === 'fulfilled' && Array.isArray(resCitas.value?.data)
+            ? resCitas.value.data
+            : [];
+        const clientes =
+          resCli.status === 'fulfilled' && Array.isArray(resCli.value?.data)
+            ? resCli.value.data
+            : [];
 
-        const ordenes = extraerLista(ordenesRes);
-        const citas = extraerLista(citasRes);
-        const clientes = extraerLista(clientesRes);
+        const ordenesActivas = ordenes.filter(
+          (o) => !['entregado', 'no_reparable', 'cancelado'].includes(o.estado)
+        ).length;
 
-        const ordenesActivas = ordenes.filter((o) => {
-          const estado = (o.estado || o.status || '').toLowerCase();
-          return !['entregada', 'entregado', 'completada', 'completado', 'cancelada', 'cancelado'].includes(estado);
-        }).length;
+        const cotizacionesPendientes = ordenes.filter(
+          (o) => o.estado === 'esperando_autorizacion'
+        ).length;
 
-        const cotizacionesPendientes = ordenes.filter((o) => {
-          const estado = (o.estado || o.status || '').toLowerCase();
-          return estado.includes('cotiz') || estado === 'pendiente_aprobacion';
-        }).length;
-
-        const citasPorConfirmar = citas.filter((c) => {
-          const estado = (c.estado || c.status || '').toLowerCase();
-          return ['pendiente', 'por_confirmar', 'solicitada'].includes(estado);
-        }).length;
+        const citasPorConfirmar = citas.filter(
+          (c) => c.estado === 'pendiente'
+        ).length;
 
         if (activo) {
           setConteos({
@@ -79,7 +80,6 @@ export default function Resumen({ negocioActivo }) {
     };
 
     cargarEstadisticas();
-
     return () => {
       activo = false;
     };

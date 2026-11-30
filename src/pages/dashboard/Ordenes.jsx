@@ -289,7 +289,10 @@ export default function Ordenes({ ordenesDemo = [], negocioActivo: negocioProp }
         accesorios_recibidos: '',
         fecha_estimada: '',
       });
-      setMensaje({ tipo: 'ok', texto: `Orden #${data.folio} creada correctamente.` });
+      const avisoCorreo = data.correo_folio === 'aceptado'
+        ? ' El servicio de correo aceptó la notificación.'
+        : ' No se confirmó el envío del correo. Comparte el enlace manualmente.';
+      setMensaje({ tipo: 'ok', texto: `Orden #${data.folio} creada correctamente.${avisoCorreo}` });
       cargarTodo();
     } catch (err) {
       const errores = err.response?.data?.errors;

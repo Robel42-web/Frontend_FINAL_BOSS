@@ -12,35 +12,9 @@ import {
   ArrowRight,
   AlertCircle,
 } from 'lucide-react';
-import api from '../../services/api';
+import api, { getCsrfCookie } from '../../services/api';
+import { enlaceLogin } from '../../services/authNavigation';
 import { useAuth } from '../../context/AuthContext';
-
-const TALLERES_DEMO_POR_SLUG = {
-  'techfix-celaya': {
-    nombre: 'TechFix Celaya',
-    slug: 'techfix-celaya',
-    descripcion:
-      'Servicio técnico especializado en reparación de laptops, smartphones, tabletas y mantenimiento preventivo con garantía por escrito.',
-    telefono: '461 234 5678',
-    correo: 'contacto@techfix.mx',
-    direccion: 'Av. Tecnológico #450, Col. Centro, Celaya, Gto.',
-    horario_atencion: {
-      lunes: { abierto: true, inicio: '09:00', fin: '18:00' },
-      martes: { abierto: true, inicio: '09:00', fin: '18:00' },
-      miercoles: { abierto: true, inicio: '09:00', fin: '18:00' },
-      jueves: { abierto: true, inicio: '09:00', fin: '18:00' },
-      viernes: { abierto: true, inicio: '09:00', fin: '18:00' },
-      sabado: { abierto: true, inicio: '09:00', fin: '14:00' },
-      domingo: { abierto: false, inicio: '09:00', fin: '14:00' },
-    },
-    servicios: [
-      { id: 1, nombre: 'Diagnóstico general y revisión', precio_base: 150, duracion_estimada_minutos: 30 },
-      { id: 2, nombre: 'Mantenimiento preventivo y pasta térmica', precio_base: 450, duracion_estimada_minutos: 90 },
-      { id: 3, nombre: 'Cambio de pantalla / display', precio_base: null, duracion_estimada_minutos: null },
-      { id: 4, nombre: 'Reemplazo de batería', precio_base: 950, duracion_estimada_minutos: 60 },
-    ],
-  },
-};
 
 const DIAS_LABEL = {
   lunes: 'Lunes',
@@ -99,9 +73,10 @@ function validarDisponibilidadCita(fechaHoraStr, horarioAtencion) {
   return null;
 }
 
-export default function TallerPublico({ onNuevaCitaDemo }) {
+export default function TallerPublico() {
   const { slug } = useParams();
-  const { user } = useAuth();
+  const { user, loading: authLoading } = useAuth();
+  const loginUrl = enlaceLogin(`/t/${slug}`);
   const [taller, setTaller] = useState(null);
   const [loading, setLoading] = useState(true);
   const [enviando, setEnviando] = useState(false);
@@ -109,9 +84,7 @@ export default function TallerPublico({ onNuevaCitaDemo }) {
   const [error, setError] = useState('');
 
   const [form, setForm] = useState({
-    nombre: '',
     telefono: '',
-    correo: '',
     servicio_id: '',
     fecha_programada: '',
     descripcion_problema: '',
@@ -130,14 +103,7 @@ export default function TallerPublico({ onNuevaCitaDemo }) {
       .then(({ data }) => {
         setTaller(data.data ?? data);
       })
-      .catch(() => {
-        setTaller(
-          TALLERES_DEMO_POR_SLUG[slug] || {
-            ...TALLERES_DEMO_POR_SLUG['techfix-celaya'],
-            slug,
-          }
-        );
-      })
+      .catch(() => setTaller(null))
       .finally(() => setLoading(false));
   }, [slug]);
 
@@ -158,58 +124,44 @@ export default function TallerPublico({ onNuevaCitaDemo }) {
       return;
     }
 
-    if (!form.telefono.trim() && !form.correo.trim()) {
-      setError('Ingresa al menos un teléfono o correo electrónico de contacto.');
+    if (!user) {
+      setError('Inicia sesión para solicitar una cita.');
       return;
     }
 
     setEnviando(true);
     const payload = {
-      nombre: form.nombre.trim(),
-      telefono: form.telefono.trim() || null,
-      correo: form.correo.trim() || null,
+      telefono: form.telefono.trim() || user.telefono || null,
       servicio_id: form.servicio_id ? Number(form.servicio_id) : null,
-      fecha_programada: form.fecha_programada,
+      fecha_programada: new Date(form.fecha_programada).toISOString(),
       descripcion_problema: form.descripcion_problema.trim(),
     };
 
     try {
+      await getCsrfCookie();
       const { data } = await api.post(`/api/publico/${slug}/citas`, payload);
       setCitaEnviada(data);
     } catch (err) {
-      if (err.response?.status === 422 || err.response?.status === 429) {
-        const errores = err.response.data?.errors;
-        const primerError = errores ? Object.values(errores)[0]?.[0] : null;
-        setError(primerError || err.response.data?.message || 'Revisa los datos de tu cita.');
-      } else {
-        const servicioObj = taller?.servicios?.find((s) => String(s.id) === String(form.servicio_id));
-        const nueva = {
-          id: Date.now(),
-          cliente_nombre: form.nombre,
-          cliente_telefono: form.telefono,
-          cliente_correo: form.correo,
-          servicio_nombre: servicioObj?.nombre || 'Diagnóstico general',
-          fecha_hora: form.fecha_programada,
-          notas: form.descripcion_problema,
-          estado: 'pendiente',
-        };
-        if (onNuevaCitaDemo) onNuevaCitaDemo(nueva);
-        setCitaEnviada({
-          message: 'Solicitud recibida (modo respaldo local).',
-          cita: { id: nueva.id, fecha_programada: form.fecha_programada, estado: 'pendiente' },
-        });
-      }
+      const errores = err.response?.data?.errors;
+      const primerError = errores ? Object.values(errores)[0]?.[0] : null;
+      setError(err.response?.status === 401 || err.response?.status === 419
+        ? 'Tu sesión no está disponible. Inicia sesión nuevamente.'
+        : primerError || err.response?.data?.message || 'No se pudo registrar la cita.');
     } finally {
       setEnviando(false);
     }
   };
 
-  if (loading) {
+  if (loading || authLoading) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-slate-50">
         <div className="w-8 h-8 border-4 border-brand-600 border-t-transparent rounded-full animate-spin" />
       </div>
     );
+  }
+
+  if (!taller) {
+    return <div className="min-h-screen p-8 text-center"><p>No se pudo consultar el taller.</p><Link to="/">Volver al directorio</Link></div>;
   }
 
   return (
@@ -227,10 +179,10 @@ export default function TallerPublico({ onNuevaCitaDemo }) {
 
           {user && (
             <Link
-              to="/dashboard/citas"
+              to="/portal"
               className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-xl text-xs font-medium bg-white/10 hover:bg-white/20 text-white border border-white/15 transition"
             >
-              <span>Volver al panel del taller</span>
+              <span>Mis reparaciones</span>
               <ArrowRight className="h-3.5 w-3.5" />
             </Link>
           )}
@@ -362,7 +314,7 @@ export default function TallerPublico({ onNuevaCitaDemo }) {
                 </p>
                 <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 text-left text-xs space-y-1.5 text-slate-600">
                   <p>
-                    <strong className="text-slate-800">Cliente:</strong> {form.nombre}
+                    <strong className="text-slate-800">Cliente:</strong> {user?.nombre}
                   </p>
                   <p>
                     <strong className="text-slate-800">Fecha solicitada:</strong>{' '}
@@ -377,9 +329,7 @@ export default function TallerPublico({ onNuevaCitaDemo }) {
                   onClick={() => {
                     setCitaEnviada(null);
                     setForm({
-                      nombre: '',
                       telefono: '',
-                      correo: '',
                       servicio_id: '',
                       fecha_programada: '',
                       descripcion_problema: '',
@@ -390,13 +340,20 @@ export default function TallerPublico({ onNuevaCitaDemo }) {
                   Agendar otra cita
                 </button>
               </div>
+            ) : !user ? (
+              <div className="space-y-4">
+                <h2 className="text-lg font-bold">Agendar una cita</h2>
+                <p className="text-sm text-slate-600">Inicia sesión o crea una cuenta para solicitar tu cita y recibir el folio de tu reparación.</p>
+                <Link to={loginUrl} className="block text-center py-2.5 rounded-xl bg-brand-600 text-white font-semibold">Iniciar sesión</Link>
+                <Link to={`/registro?next=${encodeURIComponent(`/t/${slug}`)}`} className="block text-center text-brand-600 font-semibold">Crear cuenta</Link>
+              </div>
             ) : (
               <form onSubmit={handleSubmit} className="space-y-4">
                 <div className="flex items-center gap-2 border-b border-slate-100 pb-3">
                   <Calendar className="h-5 w-5 text-brand-600" />
                   <div>
                     <h2 className="text-lg font-bold text-slate-900">Agendar una cita</h2>
-                    <p className="text-xs text-slate-500">Sin necesidad de crear cuenta</p>
+                    <p className="text-xs text-slate-500">La cita se vinculará a tu cuenta</p>
                   </div>
                 </div>
 
@@ -407,48 +364,17 @@ export default function TallerPublico({ onNuevaCitaDemo }) {
                   </div>
                 )}
 
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    Tu nombre completo *
-                  </label>
-                  <input
-                    type="text"
-                    name="nombre"
-                    required
-                    value={form.nombre}
-                    onChange={handleChange}
-                    placeholder="Ej. María Fernanda López"
-                    className="w-full px-3.5 py-2 bg-white border border-slate-300 rounded-xl text-sm text-slate-900 focus:outline-none focus:border-brand-600"
-                  />
+                <div className="rounded-xl bg-slate-50 p-3 text-sm">
+                  <p className="font-semibold">{user.nombre}</p>
+                  <p className="text-slate-600">{user.correo}</p>
+                  <p className="text-xs text-slate-500">Recibirás el folio por correo cuando el taller genere tu orden.</p>
+                  <Link to={loginUrl} className="text-xs text-brand-600">Usar otra cuenta</Link>
                 </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-700 mb-1">
-                      Teléfono / WhatsApp
-                    </label>
-                    <input
-                      type="tel"
-                      name="telefono"
-                      value={form.telefono}
-                      onChange={handleChange}
-                      placeholder="461 123 4567"
-                      className="w-full px-3.5 py-2 bg-white border border-slate-300 rounded-xl text-sm text-slate-900 focus:outline-none focus:border-brand-600"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-700 mb-1">
-                      Correo electrónico
-                    </label>
-                    <input
-                      type="email"
-                      name="correo"
-                      value={form.correo}
-                      onChange={handleChange}
-                      placeholder="correo@ejemplo.com"
-                      className="w-full px-3.5 py-2 bg-white border border-slate-300 rounded-xl text-sm text-slate-900 focus:outline-none focus:border-brand-600"
-                    />
-                  </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">Teléfono / WhatsApp</label>
+                  <input type="tel" name="telefono" value={form.telefono} onChange={handleChange}
+                    placeholder={user.telefono || '461 123 4567'}
+                    className="w-full px-3.5 py-2 border border-slate-300 rounded-xl text-sm" />
                 </div>
 
                 <div>

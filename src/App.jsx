@@ -181,10 +181,6 @@ export default function App() {
   const [citasDemo, setCitasDemo] = useState(CITAS_DEMO_INICIALES);
   const [ordenesDemo, setOrdenesDemo] = useState(ORDENES_DEMO_INICIALES);
 
-  const handleNuevaCitaDemo = (nueva) => {
-    setCitasDemo((prev) => [nueva, ...prev]);
-  };
-
   const handleActualizarEstadoCita = (id, estado) => {
     setCitasDemo((prev) => prev.map((c) => (c.id === id ? { ...c, estado } : c)));
   };
@@ -214,7 +210,7 @@ export default function App() {
           {/* Ficha individual del taller para agendar cita */}
           <Route
             path="/t/:slug"
-            element={<TallerPublico onNuevaCitaDemo={handleNuevaCitaDemo} />}
+            element={<TallerPublico />}
           />
 
           {/* Portal de solo lectura y vista previa explícita para el personal. */}

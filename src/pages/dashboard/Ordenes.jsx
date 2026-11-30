@@ -1,3 +1,4 @@
+import CotizacionPanel from '../../components/CotizacionPanel';
 import { useState, useEffect } from 'react';
 import { Link, useLocation, useOutletContext } from 'react-router-dom';
 import {
@@ -985,6 +986,7 @@ export default function Ordenes({ ordenesDemo = [], negocioActivo: negocioProp }
                 </div>
               ) : (
                 <>
+                  <CotizacionPanel key={ordenActiva.id} base={`/api/establecimientos/${negocioActivo.id}/ordenes/${ordenActiva.id}`} estado={ordenActiva.estado} taller onCambio={() => { abrirDetalleOrden({...ordenActiva, estado: 'esperando_autorizacion'}); cargarTodo(); }} />
                   {/* 1. Cambiar estado con comentario obligatorio */}
                   {estadoActualInfo?.siguientes?.length > 0 && (
                     <form

@@ -15,6 +15,7 @@ import Ordenes from './pages/dashboard/Ordenes';
 import TallerPublico from './pages/public/TallerPublico';
 import Inicio from './pages/public/Inicio';
 import SeguimientoOrden from './pages/public/SeguimientoOrden';
+import PortalCliente from './pages/public/PortalCliente';
 
 const NEGOCIO_DEMO = {
   id: 1,
@@ -114,11 +115,11 @@ function ProtectedDashboard({
   const negocioActivo = negocios.find((n) => n.id === negocioActivoId) || negocios[0];
 
   const handleGuardarNegocio = (actualizado) => {
-    setNegocios((prev) => prev.map((n) => (n.id === actualizado.id ? actualizado : n)));
+    setNegocios((prev) => prev.map((n) => (n.id === actualizado.id ? { ...n, ...actualizado } : n)));
   };
 
   const handleCrearNuevo = (nuevo) => {
-    setNegocios((prev) => [...prev, nuevo]);
+    setNegocios((prev) => [...prev, { ...nuevo, rol: nuevo.rol || 'administrador' }]);
     setNegocioActivoId(nuevo.id);
   };
 
@@ -198,16 +199,6 @@ export default function App() {
     );
   };
 
-  const handleResponderCotizacionDemo = (ordenId, decision, nuevoEstadoOrden) => {
-    setOrdenesDemo((prev) =>
-      prev.map((o) =>
-        o.id === ordenId
-          ? { ...o, cotizacion_estado: decision, estado: nuevoEstadoOrden }
-          : o
-      )
-    );
-  };
-
   return (
     <AuthProvider>
       <BrowserRouter>
@@ -226,16 +217,10 @@ export default function App() {
             element={<TallerPublico onNuevaCitaDemo={handleNuevaCitaDemo} />}
           />
 
-          {/* Seguimiento de orden y aprobación de cotización */}
-          <Route
-            path="/seguimiento/:token"
-            element={
-              <SeguimientoOrden
-                ordenes={ordenesDemo}
-                onResponderCotizacion={handleResponderCotizacionDemo}
-              />
-            }
-          />
+          {/* Portal de solo lectura y vista previa explícita para el personal. */}
+          <Route path="/portal" element={<PortalCliente />} />
+          <Route path="/seguimiento/:folio" element={<SeguimientoOrden />} />
+          <Route path="/vista-cliente/:establecimientoId/:ordenId" element={<SeguimientoOrden vistaTaller />} />
 
           {/* Panel interno del taller */}
           <Route

@@ -30,6 +30,7 @@ export default function DashboardLayout({ negocios = [], negocioActivo, onSelect
     { to: '/dashboard/citas', label: 'Citas', icon: Calendar },
     { to: '/dashboard/clientes', label: 'Clientes y equipos', icon: Users },
     { to: '/dashboard/establecimiento', label: 'Mi establecimiento', icon: Store },
+    { to: '/portal', label: 'Mis reparaciones', icon: ClipboardList },
   ];
 
   return (

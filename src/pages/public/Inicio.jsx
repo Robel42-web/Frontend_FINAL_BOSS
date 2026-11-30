@@ -18,6 +18,8 @@ import {
 } from 'lucide-react';
 import api from '../../services/api';
 
+const SIN_NEGOCIOS_EXTRA = [];
+
 const CATEGORIAS = [
   { id: 'todos', label: 'Todos los talleres', icon: Wrench },
   { id: 'computo', label: 'Celulares y cómputo', icon: Smartphone },
@@ -26,7 +28,7 @@ const CATEGORIAS = [
   { id: 'electronica', label: 'Electrónica y consolas', icon: Cpu },
 ];
 
-export default function Inicio({ negociosExtra = [] }) {
+export default function Inicio({ negociosExtra = SIN_NEGOCIOS_EXTRA }) {
   const navigate = useNavigate();
   const [talleres, setTalleres] = useState([]);
   const [busqueda, setBusqueda] = useState('');
@@ -90,7 +92,7 @@ export default function Inicio({ negociosExtra = [] }) {
 
   const handleBuscarSeguimiento = (e) => {
     e.preventDefault();
-    const limpio = tokenSeguimiento.trim();
+    const limpio = tokenSeguimiento.trim().toUpperCase();
     if (!limpio) return;
     navigate(`/seguimiento/${encodeURIComponent(limpio)}`);
   };
@@ -109,7 +111,8 @@ export default function Inicio({ negociosExtra = [] }) {
             </span>
           </Link>
 
-          <div className="flex items-center gap-2 sm:gap-3">
+          <div className="flex flex-wrap justify-end items-center gap-2 sm:gap-3">
+            <Link to="/portal" className="px-3 py-2 rounded-xl text-sm font-semibold text-brand-700 hover:bg-brand-50">Mis reparaciones</Link>
             <Link
               to="/login"
               className="px-3.5 py-2 rounded-xl text-sm font-semibold text-slate-700 hover:bg-slate-100 transition"
@@ -117,7 +120,7 @@ export default function Inicio({ negociosExtra = [] }) {
               Iniciar sesión
             </Link>
             <Link
-              to="/registro"
+              to="/registro?next=%2Fdashboard"
               className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-sm font-semibold text-white bg-brand-600 hover:bg-brand-700 shadow-sm transition"
             >
               <Store className="h-4 w-4 hidden sm:inline" />
@@ -303,11 +306,10 @@ export default function Inicio({ negociosExtra = [] }) {
               <span>¿Ya dejaste tu equipo o vehículo en reparación?</span>
             </div>
             <h3 className="text-lg font-bold text-slate-900">
-              Consulta el estado y autoriza tu cotización en línea
+              Consulta el estado de tu reparación
             </h3>
             <p className="text-xs sm:text-sm text-slate-600">
-              Ingresa el código de seguimiento que te compartió el taller para ver el diagnóstico,
-              evidencias fotográficas y presupuesto.
+              Ingresa el folio que te compartió el taller e inicia sesión con tu cuenta vinculada para consultar avances y evidencias autorizadas.
             </p>
           </div>
 
@@ -316,7 +318,9 @@ export default function Inicio({ negociosExtra = [] }) {
               type="text"
               value={tokenSeguimiento}
               onChange={(e) => setTokenSeguimiento(e.target.value)}
-              placeholder="Ej. RH-2026-084"
+              placeholder="Ej. RH-261129-ABC234"
+              maxLength={80}
+              pattern="[A-Za-z0-9-]+"
               className="px-4 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm text-slate-900 focus:bg-white focus:outline-none focus:border-brand-600 sm:w-60"
             />
             <button

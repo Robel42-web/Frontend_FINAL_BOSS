@@ -23,6 +23,36 @@ export default function Clientes({ negocioActivo: negocioProp } = {}) {
   const [busqueda, setBusqueda] = useState('');
   const [loading, setLoading] = useState(true);
   const [mensaje, setMensaje] = useState({ tipo: '', texto: '' });
+  const [vinculo, setVinculo] = useState(null);
+  const [guardandoVinculo, setGuardandoVinculo] = useState(false);
+
+  const vincularCuenta = async (e) => {
+    e.preventDefault();
+    if (!vinculo || !negocioActivo?.id || guardandoVinculo) return;
+    setGuardandoVinculo(true);
+    try {
+      const { data } = await api.put(`/api/establecimientos/${negocioActivo.id}/clientes/${vinculo.clienteId}/cuenta`, {
+        usuario_id: vinculo.usuarioId,
+        correo: vinculo.correo.trim(),
+        identidad_confirmada: vinculo.confirmada,
+      });
+      setClientes(prev => prev.map(c => c.id === data.id ? data : c));
+      setVinculo(null);
+      setMensaje({ tipo: 'ok', texto: 'Cuenta vinculada. El cliente ya puede consultar sus reparaciones.' });
+    } catch (err) {
+      setMensaje({ tipo: 'error', texto: err.response?.data?.message || 'No se pudo vincular la cuenta.' });
+    } finally { setGuardandoVinculo(false); }
+  };
+
+  const revocarCuenta = async (cliente) => {
+    if (!window.confirm('¿Revocar el acceso de esta cuenta a todas las reparaciones de este cliente?')) return;
+    try {
+      await api.delete(`/api/establecimientos/${negocioActivo.id}/clientes/${cliente.id}/cuenta`);
+      setClientes(prev => prev.map(c => c.id === cliente.id ? { ...c, usuario_id: null } : c));
+      setMensaje({ tipo: 'ok', texto: 'Acceso revocado.' });
+    } catch (err) { setMensaje({ tipo: 'error', texto: err.response?.data?.message || 'No se pudo revocar el acceso.' }); }
+  };
+
 
   // Modal / Formulario nuevo cliente
   const [mostrarFormCliente, setMostrarFormCliente] = useState(false);
@@ -70,6 +100,7 @@ export default function Clientes({ negocioActivo: negocioProp } = {}) {
   };
 
   useEffect(() => {
+    setVinculo(null);
     cargarDatos();
   }, [negocioActivo?.id]);
 
@@ -453,6 +484,23 @@ export default function Clientes({ negocioActivo: negocioProp } = {}) {
                     </button>
                   </div>
 
+                  <div className="border-t border-slate-100 pt-3 space-y-2">
+                    <p className="text-xs font-semibold text-slate-700">Portal: {cliente.usuario_id ? 'Cuenta vinculada' : 'Sin cuenta vinculada'}</p>
+                    {negocioActivo?.rol === 'administrador' && (cliente.usuario_id ? (
+                      <button type="button" onClick={() => revocarCuenta(cliente)} className="text-xs font-semibold text-red-700">Revocar acceso (cuenta #{cliente.usuario_id})</button>
+                    ) : (
+                      <button type="button" onClick={() => setVinculo({ clienteId: cliente.id, usuarioId: '', correo: cliente.correo || '', confirmada: false })} className="text-xs font-semibold text-brand-700">Vincular cuenta del cliente</button>
+                    ))}
+                    {vinculo?.clienteId === cliente.id && (
+                      <form onSubmit={vincularCuenta} className="bg-slate-50 rounded-xl p-3 space-y-3 text-xs">
+                        <p>El cliente debe iniciar sesión y mostrar su ID y correo desde Mis reparaciones. Comprueba personalmente su identidad antes de conceder acceso a todo su historial.</p>
+                        <label className="block">ID de cuenta<input type="text" inputMode="numeric" pattern="[0-9]+" required value={vinculo.usuarioId} onChange={e => setVinculo({ ...vinculo, usuarioId: e.target.value })} className="mt-1 w-full rounded-lg border border-slate-300 p-2" /></label>
+                        <label className="block">Correo de la cuenta<input type="email" required value={vinculo.correo} onChange={e => setVinculo({ ...vinculo, correo: e.target.value })} className="mt-1 w-full rounded-lg border border-slate-300 p-2" /></label>
+                        <label className="flex items-start gap-2"><input type="checkbox" required checked={vinculo.confirmada} onChange={e => setVinculo({ ...vinculo, confirmada: e.target.checked })} /> Confirmé que esta cuenta pertenece al cliente real.</label>
+                        <div className="flex gap-2"><button type="submit" disabled={guardandoVinculo || !vinculo.confirmada} className="bg-brand-600 text-white rounded-lg px-3 py-2 disabled:opacity-50">Vincular</button><button type="button" onClick={() => setVinculo(null)} className="px-3 py-2">Cancelar</button></div>
+                      </form>
+                    )}
+                  </div>
                   {/* Equipos del cliente */}
                   <div className="pt-2 border-t border-slate-100 space-y-2">
                     <div className="flex items-center justify-between">

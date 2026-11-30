@@ -1,15 +1,18 @@
 import { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Mail, Lock, AlertCircle, ArrowRight, ArrowLeft } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import AuthShowcase from '../../components/AuthShowcase';
+import { destinoSeguro, destinoDespuesLogin, guardarDestinoOAuth, leerDestinoOAuth, borrarDestinoOAuth } from '../../services/authNavigation';
 
 export default function Login() {
   const navigate = useNavigate();
   const { login } = useAuth();
+  const [params] = useSearchParams();
+  const next = destinoSeguro(params.get('next')) || (params.get('error') === 'oauth' ? leerDestinoOAuth() : null);
 
   const [form, setForm] = useState({ correo: '', contrasena: '' });
-  const [error, setError] = useState('');
+  const [error, setError] = useState(params.get('error') === 'oauth' ? 'No se pudo completar el acceso con Google. Intenta nuevamente.' : '');
   const [submitting, setSubmitting] = useState(false);
 
   const handleChange = (e) => {
@@ -22,7 +25,8 @@ export default function Login() {
     setSubmitting(true);
     try {
       await login(form);
-      navigate('/dashboard');
+      borrarDestinoOAuth();
+      navigate(await destinoDespuesLogin(next), { replace: true });
     } catch (err) {
       setError(
         err.response?.data?.message ||
@@ -34,6 +38,7 @@ export default function Login() {
   };
 
   const handleGoogleLogin = () => {
+    guardarDestinoOAuth(next);
     window.location.href = '/auth/google';
   };
 
@@ -56,7 +61,7 @@ export default function Login() {
             ¡Bienvenido de nuevo!
           </h1>
           <p className="mt-2 text-sm text-slate-500">
-            Ingresa tus credenciales para acceder a tu taller y órdenes de servicio.
+            {next?.startsWith('/seguimiento/') || next === '/portal' ? 'Inicia sesión para consultar tus reparaciones.' : 'Ingresa para consultar tus reparaciones o administrar tu taller.'}
           </p>
 
           {error && (
@@ -155,7 +160,7 @@ export default function Login() {
           <p className="mt-8 text-center text-sm text-slate-600">
             ¿Aún no tienes una cuenta?{' '}
             <Link
-              to="/registro"
+              to={next ? `/registro?next=${encodeURIComponent(next)}` : "/registro"}
               className="font-semibold text-brand-600 hover:text-brand-500"
             >
               Regístrate gratis

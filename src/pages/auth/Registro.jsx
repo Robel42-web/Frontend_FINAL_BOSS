@@ -1,11 +1,14 @@
 import { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { User, Mail, Phone, Lock, ArrowRight, ArrowLeft, AlertCircle } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
+import { destinoSeguro, destinoDespuesLogin, guardarDestinoOAuth, borrarDestinoOAuth } from '../../services/authNavigation';
 
 export default function Registro() {
   const navigate = useNavigate();
   const { registro } = useAuth();
+  const [params] = useSearchParams();
+  const next = destinoSeguro(params.get('next'));
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
 
@@ -38,7 +41,8 @@ export default function Registro() {
         telefono: form.telefono.trim() || null,
         contrasena: form.contrasena,
       });
-      navigate('/dashboard');
+      borrarDestinoOAuth();
+      navigate(await destinoDespuesLogin(next), { replace: true });
     } catch (err) {
       const errores = err.response?.data?.errors;
       const primerError = errores ? Object.values(errores)[0]?.[0] : null;
@@ -70,7 +74,7 @@ export default function Registro() {
             Crea tu cuenta
           </h1>
           <p className="mt-2 text-sm text-slate-500">
-            Registra tu taller en minutos y ofrece seguimiento en tiempo real a tus clientes.
+            Crea tu cuenta para consultar reparaciones o administrar un taller.
           </p>
 
           {error && (
@@ -185,9 +189,10 @@ export default function Registro() {
             </button>
           </form>
 
+          <button type="button" onClick={() => { guardarDestinoOAuth(next); window.location.href = '/auth/google'; }} className="mt-4 w-full py-3 rounded-xl border border-slate-300 text-sm font-semibold hover:bg-slate-50">Continuar con Google</button>
           <p className="mt-6 text-center text-xs text-slate-500">
             ¿Ya tienes una cuenta?{' '}
-            <Link to="/login" className="font-semibold text-brand-600 hover:text-brand-700">
+            <Link to={next ? `/login?next=${encodeURIComponent(next)}` : "/login"} className="font-semibold text-brand-600 hover:text-brand-700">
               Inicia sesión
             </Link>
           </p>

@@ -1,19 +1,27 @@
 import { useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
+import { leerDestinoOAuth, borrarDestinoOAuth, destinoDespuesLogin } from '../../services/authNavigation';
 
 export default function GoogleCallback() {
   const navigate = useNavigate();
   const { verificarSesion } = useAuth();
 
   useEffect(() => {
-    verificarSesion().then((usuario) => {
+    let activo = true;
+    const next = leerDestinoOAuth();
+    verificarSesion().then(async (usuario) => {
+      if (!activo) return;
       if (usuario) {
-        navigate('/dashboard', { replace: true });
+        const destino = await destinoDespuesLogin(next);
+        if (!activo) return;
+        borrarDestinoOAuth();
+        navigate(destino, { replace: true });
       } else {
         navigate('/login?error=oauth', { replace: true });
       }
     });
+    return () => { activo = false; };
   }, []);
 
   return (

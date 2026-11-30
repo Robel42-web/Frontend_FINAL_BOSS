@@ -901,13 +901,20 @@ export default function Ordenes({ ordenesDemo = [], negocioActivo: negocioProp }
 
                 <div className="flex flex-wrap items-center gap-2.5 shrink-0">
                   <Link
-                    to={`/seguimiento/${orden.folio}`}
+                    to={`/vista-cliente/${negocioActivo.id}/${orden.id}`}
                     className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold text-brand-600 hover:bg-brand-50 transition"
                   >
                     <ExternalLink className="h-3.5 w-3.5" />
-                    <span>Vista cliente ({orden.folio})</span>
+                    <span>Vista previa cliente</span>
                   </Link>
 
+                  <button type="button" onClick={async () => {
+                    const enlace = `${window.location.origin}/seguimiento/${encodeURIComponent(orden.folio)}`;
+                    try {
+                      await navigator.clipboard.writeText(enlace);
+                      setMensaje({ tipo: 'ok', texto: 'Enlace copiado. Compártelo con el cliente cuya cuenta esté vinculada.' });
+                    } catch { window.prompt('Copia el enlace de seguimiento:', enlace); }
+                  }} className="px-3 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-50">Copiar enlace</button>
                   <button
                     type="button"
                     onClick={() => abrirDetalleOrden(orden)}

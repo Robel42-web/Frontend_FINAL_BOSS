@@ -1,23 +1,62 @@
 {
   "rewrites": [
-    { "source": "/api/:path*", "destination": "https://repairhub-api-1zjp.onrender.com/api/:path*" },
-    { "source": "/sanctum/:path*", "destination": "https://repairhub-api-1zjp.onrender.com/sanctum/:path*" },
-    { "source": "/auth/google", "destination": "[https://repairhub-api-1zjp.onrender.com/auth/google](https://repairhub-api-1zjp.onrender.com/auth/google)" },
-    { "source": "/auth/google/:path*", "destination": "https://repairhub-api-1zjp.onrender.com/auth/google/:path*" },
-    { "source": "/(.*)", "destination": "/index.html" }
+    {
+      "source": "/auth/google/callback",
+      "destination": "https://repairhub-api-1zjp.onrender.com/auth/google/callback"
+    },
+    {
+      "source": "/auth/google",
+      "destination": "https://repairhub-api-1zjp.onrender.com/auth/google"
+    },
+    {
+      "source": "/api/:path*",
+      "destination": "https://repairhub-api-1zjp.onrender.com/api/:path*"
+    },
+    {
+      "source": "/sanctum/:path*",
+      "destination": "https://repairhub-api-1zjp.onrender.com/sanctum/:path*"
+    },
+    {
+      "source": "/(.*)",
+      "destination": "/index.html"
+    }
   ],
   "headers": [
     {
       "source": "/api/:path*",
-      "headers": [{ "key": "x-vercel-enable-rewrite-caching", "value": "0" }]
+      "headers": [
+        {
+          "key": "x-vercel-enable-rewrite-caching",
+          "value": "0"
+        }
+      ]
     },
     {
       "source": "/sanctum/:path*",
-      "headers": [{ "key": "x-vercel-enable-rewrite-caching", "value": "0" }]
+      "headers": [
+        {
+          "key": "x-vercel-enable-rewrite-caching",
+          "value": "0"
+        }
+      ]
     },
     {
-      "source": "/auth/google/:path*",
-      "headers": [{ "key": "x-vercel-enable-rewrite-caching", "value": "0" }]
+      "source": "/auth/google",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "no-store"
+        }
+      ]
+    },
+    {
+      "source": "/auth/google/callback",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "no-store"
+        }
+      ]
     }
   ]
 }

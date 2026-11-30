@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Mail, Lock, AlertCircle, ArrowRight } from 'lucide-react';
+import { Mail, Lock, AlertCircle, ArrowRight, ArrowLeft } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import AuthShowcase from '../../components/AuthShowcase';
 
@@ -34,14 +34,22 @@ export default function Login() {
   };
 
   const handleGoogleLogin = () => {
-  window.location.href = 'https://repairhub-api-1zjp.onrender.com/auth/google';
-};
+    window.location.href = 'https://repairhub-api-1zjp.onrender.com/auth/google';
+  };
 
   return (
     <div className="min-h-screen w-full grid grid-cols-1 md:grid-cols-2 bg-white">
       {/* Columna Izquierda: Formulario */}
       <div className="flex flex-col justify-between px-6 py-8 sm:px-10 lg:px-16 xl:px-24 bg-white">
-        <div />
+        <div>
+          <Link
+            to="/"
+            className="inline-flex items-center gap-2 text-xs font-semibold text-slate-500 hover:text-brand-600 transition"
+          >
+            <ArrowLeft className="h-4 w-4" />
+            <span>Volver al directorio de talleres</span>
+          </Link>
+        </div>
 
         <div className="w-full max-w-md mx-auto my-auto py-8">
           <h1 className="text-3xl font-bold tracking-tight !text-slate-900">
